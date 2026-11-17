@@ -1,0 +1,18 @@
+{
+  "name": "hanmo-balance-viz",
+  "version": "1.0.0",
+  "description": "汉末行伍征战记 · 数值平衡可视化台：关卡难度曲线（全模式）、经济膨胀系数、玩家实力曲线，支持监听游戏源码实时更新",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "extract": "node src/extract.mjs",
+    "serve": "node src/serve.mjs",
+    "watch": "node src/watch.mjs",
+    "start": "node src/watch.mjs",
+    "test": "node src/selftest.mjs"
+  },
+  "dependencies": {
+    "echarts": "^6.1.0"
+  }
+}
