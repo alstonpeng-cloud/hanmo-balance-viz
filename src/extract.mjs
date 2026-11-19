@@ -40,6 +40,8 @@ const { troopPower } = await imp('src/core/power.js');
 const trials = await imp('src/data/trials.js');
 const gauntlet = await imp('src/data/gauntlet.js');
 const heroBattles = await imp('src/data/heroBattles.js');
+const dailyChallenge = await imp('src/data/dailyChallenge.js');
+const weekly = await imp('src/core/weekly.js');
 const { idleRatePerHour } = await imp('src/core/idle.js');
 const books = await imp('src/core/books.js');
 const siege = await imp('src/core/siege.js');
@@ -48,6 +50,8 @@ const { levelDef, enemyScaleFor, enemyCountFor, enemyLevelScoreFor, enemyLevelMa
   specialRatioFor, isHeroBossLevel, difficultyLabel } = levels;
 const { TRIALS, trialMainLevel, trialClearCoins } = trials;
 const { heroBattlePower } = heroBattles;
+const { dailyBattleDef, dailyBattlePower, dailyHpMult, dailyHeroCount } = dailyChallenge;
+const { weeklyLevelDef, draftCapPower } = weekly;
 
 const enemyPowerOf = (enemies) => enemies.reduce((s, e) => {
   // 与游戏 power-curve.mjs 同口径：基础战力 × statMult（只放大血攻）
@@ -67,10 +71,13 @@ const snapshot = {
     trialsTotal: CONFIG.trials.total,
     gauntletChapters: gauntlet.gauntletChapters().length,
     heroBattleTotal: CONFIG.heroBattles.total,
+    dailyChallengeTotal: dailyChallenge.dailyTotal(),
+    weeklyTiers: CONFIG.weekly.tiers,
+    weeklyStagesPerTier: CONFIG.weekly.stagesPerTier,
     startCoins: CONFIG.economy.startCoins,
   },
-  difficulty: { mainline: [], trials: [], gauntlet: [], heroBattles: [] },
-  economy: { income: [], sinks: {}, inflation: [] },
+  difficulty: { mainline: [], trials: [], gauntlet: [], heroBattles: [], dailyChallenge: [], weekly: [] },
+  economy: { income: [], sinks: {}, inflation: [], supplyDemand: {} },
   power: { troops: {}, playerCurve: [] },
 };
 
@@ -153,6 +160,51 @@ for (let st = 1; st <= CONFIG.heroBattles.total; st++) {
   });
 }
 
+// ---------- 4b. 关卡难度：每日挑战 30 关（1.2.5 新增） ----------
+// dailyBattleDef / dailyBattlePower 是纯函数，直接读游戏公式。
+console.log('[extract] 每日挑战难度曲线...');
+for (let st = 1; st <= dailyChallenge.dailyTotal(); st++) {
+  const def = dailyBattleDef(st);
+  snapshot.difficulty.dailyChallenge.push({
+    stage: st,
+    anchor: def.anchor,          // 对标主线关数（300→2000）
+    mainLevel: def.anchor,
+    power: Math.round(dailyBattlePower(st)),
+    hpMult: def.hpMult,          // 英雄血量倍率 3→12
+    bossCount: def.bossCount,    // 英雄数 1→2→3
+    heroCount: dailyHeroCount(st),
+    enemyLevel: def.enemyLevel,
+    enemyLevelMax: def.enemyLevelMax,
+    coins: CONFIG.economy.clearCoins(def.anchor),
+  });
+}
+
+// ---------- 4c. 关卡难度：周常 5 档 × 10 关（1.2.5 新增） ----------
+// weeklyLevelDef 需要 state 算 draftCapPower（可选兵池）。按「全兵种解锁」构造，
+// 与游戏 draftCapPower 里「理论上限」口径一致，反映满练度玩家的标尺。
+console.log('[extract] 周常难度曲线...');
+const fullUnlockState = {
+  troopUnlocks: CONFIG.troops.map((t) => t.id),
+  maxCleared: CONFIG.levelGen.total,
+};
+const draftCap = draftCapPower(fullUnlockState);
+for (let t = 1; t <= CONFIG.weekly.tiers; t++) {
+  for (let st = 1; st <= CONFIG.weekly.stagesPerTier; st++) {
+    const def = weeklyLevelDef(fullUnlockState, t, st);
+    const enemyPower = def.enemies.reduce((s, e) => s + troopPower(e.troop, e.level) * (e.statMult || 1), 0);
+    snapshot.difficulty.weekly.push({
+      stage: (t - 1) * CONFIG.weekly.stagesPerTier + st,
+      tier: t,
+      stageInTier: st,
+      mainLevel: CONFIG.weekly.tierAnchors[t - 1],
+      targetPower: def.targetPower,
+      draftCap,
+      difficulty: +def.difficulty.toFixed(3),
+      power: Math.round(enemyPower),
+    });
+  }
+}
+
 // ---------- 5. 经济：产出与消耗 ----------
 console.log('[extract] 经济曲线...');
 let cumIncome = 0;
@@ -207,6 +259,62 @@ for (let n = 1; n <= total; n++) {
     lastBookCost: books.bookUpgradeCost(CONFIG.books.tracks[0].id, CONFIG.books.maxLevel - 1),
   });
 }
+
+// ---------- 5b. 供给 vs 消耗（日流量口径，通胀判定核心） ----------
+// 这一类曲线回答「每天进多少铜钱、每天能花掉多少」，两线相交之后钱不再产生决策。
+// 口径（全部来自游戏 config 真实公式，只有「活跃小时数」是行为假设，见 assumption）：
+//   日供给(maxCleared=n) = 挂机小时 × idleRatePerHour(n)
+//                          + 每日挑战重复 3 胜 × 500（≥30 关）
+//                          + 斩将每日通关 3000（≥200 关）
+//   持续汇硬顶(n)        = 每日商店 4×3000+2×12000 = 36000（≥100 关）
+// 兵书 / 器械是一次性有限汇，不计入「持续汇」基线（单独在 sinks 柱状图展示）。
+// 一次性首通（clearCoins）不是每日流量，也不计入此处的日供给。
+console.log('[extract] 供给 vs 消耗（日流量）...');
+const dailyShopHardCap = CONFIG.dailyShop.rareSlots * CONFIG.dailyShop.rarePrice
+  + CONFIG.dailyShop.epicSlots * CONFIG.dailyShop.epicPrice;
+const dailyRepeatCoins = (n) => {
+  let s = 0;
+  if (n >= CONFIG.dailyChallenge.unlockLevel) {
+    s += CONFIG.dailyChallenge.dailyWinLimit * CONFIG.dailyChallenge.dailyWinCoins;
+  }
+  if (n >= CONFIG.gauntlet.unlockLevel) s += CONFIG.gauntlet.dailyCoins;
+  return s;
+};
+const profiles = [
+  { id: 'light', name: '轻度 · 挂机8h/天', hours: 8 },
+  { id: 'mid', name: '中度 · 挂机16h/天', hours: 16 },
+  { id: 'heavy', name: '重度 · 挂机24h/天（满额）', hours: 24 },
+];
+snapshot.economy.supplyDemand = {
+  assumption: '活跃小时数是行为假设[PLACEHOLDER]，非游戏常量；其余数值由游戏 config 真实公式提取。未计广告铜钱（死代码）与演武重复刷（无上限，另见说明）。',
+  dailyShopHardCap,
+  profiles: profiles.map((p) => {
+    const points = [];
+    let crossLevel = null;
+    // 采样：1-100 每 10 关，之后每 50 关，保证解锁节点(30/100/200)附近入列
+    const sample = new Set();
+    for (let n = 10; n <= 100; n += 10) sample.add(n);
+    for (let n = 150; n < total; n += 50) sample.add(n);
+    [1, 30, 100, 200, total].forEach((n) => sample.add(n));
+    for (const n of [...sample].sort((a, b) => a - b)) {
+      const idle = p.hours * idleRatePerHour(n);
+      const repeat = dailyRepeatCoins(n);
+      const supply = Math.round(idle + repeat);
+      const sink = n >= CONFIG.dailyShop.unlockLevel ? dailyShopHardCap : 0;
+      if (crossLevel === null && sink > 0 && supply > sink) crossLevel = n;
+      points.push({
+        level: n,
+        idle: Math.round(idle),
+        repeat,
+        supply,
+        sink,
+        ratio: sink > 0 ? +(supply / sink).toFixed(2) : null,
+      });
+    }
+    return { id: p.id, name: p.name, hours: p.hours, crossLevel, points };
+  }),
+};
+console.log(`[extract] 供给超汇交叉点：${snapshot.economy.supplyDemand.profiles.map(p => `${p.name}=${p.crossLevel || '不交叉'}关`).join(' / ')}`);
 
 // ---------- 6. 玩家实力曲线 ----------
 console.log('[extract] 玩家实力曲线...');
@@ -271,5 +379,5 @@ fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, JSON.stringify(snapshot));
 const size = (fs.statSync(outFile).size / 1024).toFixed(1);
 console.log(`[extract] 完成 → ${outFile} (${size} KB)`);
-console.log(`[extract] 主线 ${snapshot.difficulty.mainline.length} 关 / 演武 ${snapshot.difficulty.trials.length} / 斩将 ${snapshot.difficulty.gauntlet.length} / 英雄战 ${snapshot.difficulty.heroBattles.length}`);
+console.log(`[extract] 主线 ${snapshot.difficulty.mainline.length} / 演武 ${snapshot.difficulty.trials.length} / 斩将 ${snapshot.difficulty.gauntlet.length} / 英雄战 ${snapshot.difficulty.heroBattles.length} / 每日挑战 ${snapshot.difficulty.dailyChallenge.length} / 周常 ${snapshot.difficulty.weekly.length}`);
 console.log(`[extract] 兵种 ${Object.keys(snapshot.power.troops).length} 种 / 玩家曲线 ${snapshot.power.playerCurve.length} 点`);

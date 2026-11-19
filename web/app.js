@@ -70,6 +70,8 @@ function renderDifficulty() {
       { key: 'trials', name: '演武', color: C.green, xf: 'mainLevel' },
       { key: 'gauntlet', name: '斩将', color: C.orange, xf: 'power' },
       { key: 'heroBattles', name: '英雄战', color: C.purple, xf: 'mainLevel' },
+      { key: 'dailyChallenge', name: '每日挑战', color: C.red, xf: 'mainLevel' },
+      { key: 'weekly', name: '周常挑战', color: C.cyan, xf: 'mainLevel' },
     ];
     // 统一映射到"对标主线关数"做横轴对比
     const mlPower = new Map(D.mainline.map(r => [r.level, r.power]));
@@ -87,10 +89,11 @@ function renderDifficulty() {
         smooth: .2 };
     });
     c.setOption(Object.assign(theme(), {
-      title: { text: '四模式敌方战力对比（横轴：对标主线关数）', left: 'center', textStyle: { color: C.text, fontSize: 14 } },
+      title: { text: '六模式敌方战力对比（横轴：对标主线关数）', left: 'center', textStyle: { color: C.text, fontSize: 14 } },
       tooltip: Object.assign({}, theme().tooltip, { trigger: 'axis' }),
-      legend: { data: modes.map(m=>m.name), top: 28, textStyle: { color: C.muted } },
-      xAxis: axis({ type: 'value', name: '对标主线关数', min: 0 }),
+      legend: { data: modes.map(m=>m.name), top: 52, textStyle: { color: C.muted } },
+      grid: { left: 70, right: 40, top: 90, bottom: 60 },
+      xAxis: axis({ type: 'value', name: '对标主线关数', nameLocation:'middle', nameGap:30, min: 0 }),
       yAxis: axis({ type: logY ? 'log' : 'value', name: '敌方战力' }),
       series,
     }), true);
@@ -98,7 +101,7 @@ function renderDifficulty() {
     detail.setOption(Object.assign(theme(), {
       title: { text: '说明', left: 'center', textStyle:{color:C.text,fontSize:13} },
       graphic: [{ type:'text', left:'center', top:'center', style:{
-        text:'演武/英雄战按各自的对标主线关数映射；斩将按章节序推算锚点。\n四条曲线展示各模式随进度的敌方强度坡度差异。',
+        text:'演武/英雄战/每日挑战按各自的对标主线关数映射；周常按档位锚点；斩将按章节序推算锚点。\n六条曲线展示各模式随进度的敌方强度坡度差异。\n每日挑战最难对标主线 2000 关；周常是固定积分选兵，横轴为档位锚点（350~1700）。',
         fill:C.muted, fontSize:13, lineHeight:22, textAlign:'center' } }],
     }), true);
     return;
@@ -119,8 +122,8 @@ function renderDifficulty() {
     c.setOption(Object.assign(theme(), {
       title:{text:'主线征战 · 难度曲线（2600 关）',left:'center',textStyle:{color:C.text,fontSize:14}},
       tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
-      legend:{data:series.map(s=>s.name),top:28,textStyle:{color:C.muted}},
-      grid:{left:62,right:60,top:52,bottom:56},
+      legend:{data:series.map(s=>s.name),top:52,textStyle:{color:C.muted}},
+      grid:{left:62,right:60,top:90,bottom:56},
       xAxis:axis({type:'value',name:'关卡',min:1,max:2600}),
       yAxis:[ axis({type:logY?'log':'value',name:'敌方战力'}),
               axis({type:'value',name:'难度倍率',position:'right',splitLine:{show:false},min:1}),
@@ -133,8 +136,8 @@ function renderDifficulty() {
     detail.setOption(Object.assign(theme(), {
       title:{text:'特殊兵种占比 & 英雄BOSS关',left:'center',textStyle:{color:C.text,fontSize:13}},
       tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
-      legend:{data:['特殊兵占比%'],top:26,textStyle:{color:C.muted}},
-      grid:{left:62,right:30,top:50,bottom:40},
+      legend:{data:['特殊兵占比%'],top:50,textStyle:{color:C.muted}},
+      grid:{left:62,right:30,top:86,bottom:40},
       xAxis:axis({type:'value',name:'关卡',min:1,max:2600}),
       yAxis:axis({type:'value',name:'%',min:0}),
       series:[
@@ -146,31 +149,114 @@ function renderDifficulty() {
       dataZoom:[{type:'inside'}],
     }),true);
   } else {
-    const nameMap={trials:'演武',gauntlet:'斩将（过5关斩6将）',heroBattles:'英雄战'};
-    const labelMap={trials:'关',gauntlet:'关',heroBattles:'关'};
+    const nameMap={trials:'演武',gauntlet:'斩将（过5关斩6将）',heroBattles:'英雄战',
+      dailyChallenge:'每日挑战（30 关 · 敌方英雄带队）',weekly:'周常挑战（5 档×10 · 积分选兵）'};
+    // 周常有难度倍率字段；每日挑战用 hpMult 作为第二维
+    const hasDiff = rows[0]?.difficulty != null;
+    const secondName = mode === 'dailyChallenge' ? '英雄血量倍率'
+      : mode === 'weekly' ? '目标战力' : '难度倍率';
+    const secondData = mode === 'dailyChallenge' ? rows.map(r=>r.hpMult)
+      : mode === 'weekly' ? rows.map(r=>r.targetPower)
+      : rows.map(r=>r.difficulty);
+    const xLabel = mode === 'weekly' ? '档位·关' : '关';
     c.setOption(Object.assign(theme(), {
       title:{text:`${nameMap[mode]} · 难度曲线`,left:'center',textStyle:{color:C.text,fontSize:14}},
       tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
-      legend:{data:['敌方战力','难度倍率'],top:28,textStyle:{color:C.muted}},
-      xAxis:axis({type:'category',name:labelMap[mode],data:rows.map(r=>xOf(r))}),
+      legend:{data:['敌方战力',secondName],top:52,textStyle:{color:C.muted}},
+      grid:{left:62,right:60,top:90,bottom:56},
+      xAxis:axis({type:'category',name:xLabel,data:rows.map(r=>xOf(r))}),
       yAxis:[axis({type:logY?'log':'value',name:'敌方战力'}),
-             axis({type:'value',name:'难度倍率',position:'right',splitLine:{show:false}})],
+             axis({type:'value',name:secondName,position:'right',splitLine:{show:false}})],
       series:[
         {name:'敌方战力',type:'line',data:rows.map(r=>r.power),showSymbol:false,
           lineStyle:{color:C.accent,width:2},itemStyle:{color:C.accent},areaStyle:{color:'rgba(88,166,255,.12)'}},
-        ...(rows[0]?.difficulty!=null?[{name:'难度倍率',type:'line',yAxisIndex:1,
-          data:rows.map(r=>r.difficulty),showSymbol:false,lineStyle:{color:C.yellow,width:1.5},itemStyle:{color:C.yellow}}]:[]),
+        {name:secondName,type:'line',yAxisIndex:1,
+          data:secondData,showSymbol:false,lineStyle:{color:C.yellow,width:1.5},itemStyle:{color:C.yellow}},
       ],
       dataZoom:[{type:'inside'},{type:'slider',height:18,bottom:8,borderColor:C.grid,
         textStyle:{color:C.muted},fillerColor:'rgba(88,166,255,.15)'}],
     }),true);
     detail.clear();
-    detail.setOption(Object.assign(theme(), {
-      graphic:[{type:'text',left:'center',top:'center',style:{
-        text:`共 ${rows.length} 关 · 战力范围 ${fmt(Math.min(...rows.map(r=>r.power)))} ~ ${fmt(Math.max(...rows.map(r=>r.power)))}`,
-        fill:C.muted,fontSize:13,textAlign:'center'}}],
-    }),true);
+    if (mode === 'dailyChallenge') {
+      // 细节：英雄数(1→2→3) + 对标主线关数
+      detail.setOption(Object.assign(theme(), {
+        title:{text:'敌方英雄编制 & 对标主线关数',left:'center',textStyle:{color:C.text,fontSize:13}},
+        tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
+        legend:{data:['英雄数','对标主线关'],top:50,textStyle:{color:C.muted}},
+        grid:{left:62,right:62,top:86,bottom:40},
+        xAxis:axis({type:'category',data:rows.map(r=>r.stage)}),
+        yAxis:[axis({type:'value',name:'英雄数',min:0,max:3}),
+               axis({type:'value',name:'主线关',position:'right',splitLine:{show:false}})],
+        series:[
+          {name:'英雄数',type:'line',step:'end',data:rows.map(r=>r.heroCount),
+            lineStyle:{color:C.red,width:2},itemStyle:{color:C.red}},
+          {name:'对标主线关',type:'line',yAxisIndex:1,data:rows.map(r=>r.mainLevel),
+            showSymbol:false,lineStyle:{color:C.cyan,width:1.5},itemStyle:{color:C.cyan}},
+        ],
+      }),true);
+    } else if (mode === 'weekly') {
+      // 细节：目标战力 vs 玩家纯兵上限（差额=养成空间）
+      detail.setOption(Object.assign(theme(), {
+        title:{text:'敌方目标战力 vs 玩家纯兵 draft 上限',left:'center',textStyle:{color:C.text,fontSize:13}},
+        tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
+        legend:{data:['目标战力','draft上限'],top:50,textStyle:{color:C.muted}},
+        grid:{left:62,right:30,top:86,bottom:40},
+        xAxis:axis({type:'category',data:rows.map(r=>`${r.tier}-${r.stageInTier}`)}),
+        yAxis:axis({type:'value',name:'战力'}),
+        series:[
+          {name:'目标战力',type:'line',data:rows.map(r=>r.targetPower),showSymbol:false,
+            lineStyle:{color:C.red,width:2},itemStyle:{color:C.red}},
+          {name:'draft上限',type:'line',data:rows.map(r=>r.draftCap),showSymbol:false,
+            lineStyle:{color:C.green,width:2,type:'dashed'},itemStyle:{color:C.green}},
+        ],
+      }),true);
+    } else {
+      detail.setOption(Object.assign(theme(), {
+        graphic:[{type:'text',left:'center',top:'center',style:{
+          text:`共 ${rows.length} 关 · 战力范围 ${fmt(Math.min(...rows.map(r=>r.power)))} ~ ${fmt(Math.max(...rows.map(r=>r.power)))}`,
+          fill:C.muted,fontSize:13,textAlign:'center'}}],
+      }),true);
+    }
   }
+}
+
+// ---------- 供给 vs 消耗（日流量 / 通胀判定核心） ----------
+function renderSupplyDemand() {
+  const sd = SNAP.economy.supplyDemand;
+  if (!sd || !sd.profiles || !sd.profiles.length) return;
+  const prof = sd.profiles.find(p => p.id === el('supply-profile').value) || sd.profiles[1];
+  const pts = prof.points;
+  const cross = prof.crossLevel;
+  const crossLabel = cross ? `供给超汇交叉点：第 ${cross} 关` : '2600 关内供给未超汇';
+  el('supply-cross-hint').textContent = `${crossLabel} · 活跃小时数为假设，其余为游戏真实公式`;
+
+  const series = [
+    { name:'日供给（挂机+重复）', type:'line', data:pts.map(r=>[r.level,r.supply]), showSymbol:false,
+      lineStyle:{color:C.red,width:2.5}, itemStyle:{color:C.red},
+      areaStyle:{color:'rgba(248,81,73,.10)'},
+      ...(cross ? { markPoint:{ symbol:'pin', symbolSize:46,
+        data:[{ coord:[cross, pts.find(r=>r.level===cross)?.supply], value:'交叉' }],
+        itemStyle:{color:C.red}, label:{color:'#fff',fontSize:10} } } : {}),
+    },
+    { name:'持续汇硬顶（每日商店）', type:'line', data:pts.map(r=>[r.level,r.sink]), showSymbol:false,
+      lineStyle:{color:C.green,width:2,type:'dashed'}, itemStyle:{color:C.green} },
+    { name:'其中：挂机', type:'line', data:pts.map(r=>[r.level,r.idle]), showSymbol:false,
+      lineStyle:{color:C.orange,width:1.5,opacity:.7}, itemStyle:{color:C.orange} },
+  ];
+  initChart('chart-supply-demand').setOption(Object.assign(theme(), {
+    title:{ text:`供给 vs 消耗 · ${prof.name}`, subtext:'日流量口径 · 交叉后铜钱不再产生决策',
+      left:'center', top:4, textStyle:{color:C.text,fontSize:14},
+      subtextStyle:{color:C.muted,fontSize:11} },
+    tooltip:Object.assign({},theme().tooltip,{trigger:'axis',
+      valueFormatter:v=>fmt(v)+' /天'}),
+    legend:{data:series.map(s=>s.name),top:52,textStyle:{color:C.muted}},
+    grid:{left:70,right:40,top:88,bottom:60},
+    xAxis:axis({type:'value',name:'已通关关卡',nameLocation:'middle',nameGap:30,min:1}),
+    yAxis:axis({type:'value',name:'铜钱 / 天'}),
+    series,
+    dataZoom:[{type:'inside'},{type:'slider',height:18,bottom:8,borderColor:C.grid,
+      textStyle:{color:C.muted},fillerColor:'rgba(248,81,73,.15)'}],
+  }),true);
 }
 
 // ---------- 经济 ----------
@@ -183,7 +269,8 @@ function renderEconomy() {
   initChart('chart-income').setOption(Object.assign(theme(), {
     title:{text:'货币产出 · 首通 vs 挂机',left:'center',textStyle:{color:C.text,fontSize:14}},
     tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
-    legend:{data:['首通铜钱/关','挂机铜钱/小时','累计产出'],top:28,textStyle:{color:C.muted}},
+    legend:{data:['首通铜钱/关','挂机铜钱/小时','累计产出'],top:52,textStyle:{color:C.muted}},
+    grid:{left:62,right:60,top:90,bottom:50},
     xAxis:axis({type:'value',name:'关卡',min:1}),
     yAxis:[axis({type:'value',name:'单关/单小时'}),axis({type:'value',name:'累计',position:'right',splitLine:{show:false}})],
     series:[
@@ -214,9 +301,10 @@ function renderEconomy() {
 
   // 膨胀系数：覆盖率 + 兵书可负担关卡数
   initChart('chart-inflation').setOption(Object.assign(theme(), {
-    title:{text:'经济膨胀系数 · 累计产出对"全部汇"的覆盖率 & 兵书负担',left:'center',textStyle:{color:C.text,fontSize:14}},
+    title:{text:'经济膨胀系数 · 产出覆盖率 & 兵书负担',left:'center',textStyle:{color:C.text,fontSize:14}},
     tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
-    legend:{data:['产出覆盖率','兵书可负担关卡数'],top:28,textStyle:{color:C.muted}},
+    legend:{data:['产出覆盖率','兵书可负担关卡数'],top:52,textStyle:{color:C.muted}},
+    grid:{left:62,right:60,top:90,bottom:56},
     xAxis:axis({type:'value',name:'关卡',min:1}),
     yAxis:[axis({type:'value',name:'覆盖率',min:0}),
            axis({type:'value',name:'需多少关首通',position:'right',splitLine:{show:false}})],
@@ -251,8 +339,8 @@ function renderPower() {
   initChart('chart-power').setOption(Object.assign(theme(), {
     title:{text:'玩家战力 vs 敌方战力（实线）',left:'center',textStyle:{color:C.text,fontSize:14}},
     tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
-    legend:{data:series.map(s=>s.name),top:28,textStyle:{color:C.muted}},
-    grid:{left:66,right:60,top:52,bottom:50},
+    legend:{data:series.map(s=>s.name),top:52,textStyle:{color:C.muted}},
+    grid:{left:66,right:60,top:90,bottom:50},
     xAxis:axis({type:'value',name:'关卡',min:1}),
     yAxis:[axis({type:'value',name:'战力'}),axis({type:'value',name:'战力比',position:'right',splitLine:{show:false}})],
     series,
@@ -284,7 +372,8 @@ function renderTroops() {
   initChart('chart-troops').setOption(Object.assign(theme(), {
     title:{text:'各兵种战力成长 · Lv1→Lv10（游戏 troopPower 公式）',left:'center',textStyle:{color:C.text,fontSize:14}},
     tooltip:Object.assign({},theme().tooltip,{trigger:'axis'}),
-    legend:{data:series.map(s=>s.name),top:28,textStyle:{color:C.muted},type:'scroll'},
+    legend:{data:series.map(s=>s.name),top:52,textStyle:{color:C.muted},type:'scroll'},
+    grid:{left:66,right:30,top:96,bottom:50},
     xAxis:axis({type:'category',name:'等级',data:Array.from({length:10},(_,i)=>i+1)}),
     yAxis:axis({type:'value',name:'战力'}),
     series,
@@ -305,7 +394,7 @@ async function loadData(flash=false) {
   }
 }
 function renderAll() {
-  renderKpis(); renderDifficulty(); renderEconomy(); renderPower(); renderTroops();
+  renderKpis(); renderDifficulty(); renderEconomy(); renderSupplyDemand(); renderPower(); renderTroops();
 }
 function setupSSE() {
   try {
@@ -336,6 +425,7 @@ document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', (
 }));
 el('mode-select').addEventListener('change', renderDifficulty);
 el('diff-log').addEventListener('change', renderDifficulty);
+el('supply-profile').addEventListener('change', renderSupplyDemand);
 el('power-ratio').addEventListener('change', renderPower);
 el('btn-reload').addEventListener('click', () => loadData(true));
 window.addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));

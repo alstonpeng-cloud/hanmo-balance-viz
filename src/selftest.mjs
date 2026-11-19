@@ -14,10 +14,20 @@ ok(s.difficulty.mainline.length === (s.config.levelTotal || 2600), `主线 ${s.c
 ok(s.difficulty.trials.length === (s.config.trialsTotal || 200), '演武 200 关齐全');
 ok(s.difficulty.gauntlet.length === 60, '斩将 60 关齐全');
 ok(s.difficulty.heroBattles.length === (s.config.heroBattleTotal || 150), '英雄战 150 关齐全');
+ok(s.difficulty.dailyChallenge.length === (s.config.dailyChallengeTotal || 30), '每日挑战 30 关齐全');
+ok(s.difficulty.weekly.length === (s.config.weeklyTiers || 5) * (s.config.weeklyStagesPerTier || 10), '周常 5 档×10 关齐全');
+ok(s.difficulty.dailyChallenge.every(r => r.power > 0 && r.hpMult >= 3 && r.bossCount >= 1), '每日挑战战力/血量倍率/英雄数有效');
+ok(s.difficulty.weekly.every(r => r.targetPower > 0 && r.draftCap > 0), '周常目标战力/draft上限有效');
 ok(s.difficulty.mainline.every(r => r.power > 0 && r.scale >= 1), '主线战力/倍率有效');
 ok(s.difficulty.mainline[2599].power > s.difficulty.mainline[0].power * 10, '战力随关卡增长');
 ok(s.economy.income.length === 2600 && s.economy.income.every(r => r.clearCoins > 0), '经济产出数据有效');
 ok(s.economy.inflation.length === 2600, '膨胀系数数据齐全');
+const sd = s.economy.supplyDemand;
+ok(sd && sd.dailyShopHardCap === 36000, '供给/消耗：每日商店硬顶 36000');
+ok(sd.profiles.length === 3 && sd.profiles.every(p => p.points.length > 20), '供给/消耗：3 档活跃度曲线齐全');
+ok(sd.profiles.every(p => p.points.some(r => r.sink === 36000)), '供给/消耗：持续汇硬顶入列');
+ok(sd.profiles[2].crossLevel != null && sd.profiles[2].crossLevel <= sd.profiles[0].crossLevel,
+  '供给/消耗：越活跃越早交叉（重度交叉点 ≤ 轻度）');
 ok(s.economy.sinks.books.length === 3 && s.economy.sinks.books[0].costs.length === 10, '兵书 3 卷×10 级');
 ok(s.economy.sinks.siege.length === 2, '器械 2 台');
 ok(Object.keys(s.power.troops).length >= 16, `兵种 ${Object.keys(s.power.troops).length} 种`);
