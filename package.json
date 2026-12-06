@@ -1,7 +1,7 @@
 {
   "name": "hanmo-balance-viz",
   "version": "1.0.0",
-  "description": "汉末行伍征战记 · 数值平衡可视化台：关卡难度曲线（全模式）、经济膨胀系数、玩家实力曲线，支持监听游戏源码实时更新",
+  "description": "汉末行伍征战记 · 数值数据中控平台：关卡难度生长曲线、经济膨胀、玩家花费曲线、四兵种数值对比，支持监听游戏源码实时更新与 GitHub Pages 静态部署",
   "type": "module",
   "private": true,
   "license": "UNLICENSED",

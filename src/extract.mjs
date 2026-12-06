@@ -37,6 +37,7 @@ const imp = (rel) => import(pathToFileURL(path.join(gameDir, rel)).href);
 const { CONFIG } = await imp('src/data/config.js');
 const levels = await imp('src/core/levels.js');
 const { troopPower } = await imp('src/core/power.js');
+const { statsFor } = await imp('src/core/units.js');
 const trials = await imp('src/data/trials.js');
 const gauntlet = await imp('src/data/gauntlet.js');
 const heroBattles = await imp('src/data/heroBattles.js');
@@ -242,6 +243,29 @@ snapshot.economy.sinks = {
   chests: CONFIG.shop.chests,
 };
 
+// 玩家花费曲线：把兵书 / 器械的逐级成本累加成"升到 Lv N 的累计花费"，
+// 口径完全来自上面真实 cost 数组，前端用它画累计花费随等级的增长曲线。
+snapshot.economy.spendCurve = {
+  books: (() => {
+    const tracks = snapshot.economy.sinks.books;
+    const maxLv = Math.max(...tracks.map(t => t.costs.length));
+    return Array.from({ length: maxLv }, (_, i) => ({
+      level: i + 1,
+      perTrack: Object.fromEntries(tracks.map(t => [t.id, t.costs.slice(0, i + 1).reduce((a, b) => a + b, 0)])),
+      total: tracks.reduce((s, t) => s + t.costs.slice(0, i + 1).reduce((a, b) => a + b, 0), 0),
+    }));
+  })(),
+  siege: (() => {
+    const tracks = snapshot.economy.sinks.siege;
+    const maxLv = Math.max(...tracks.map(t => t.costs.length));
+    return Array.from({ length: maxLv }, (_, i) => ({
+      level: i + 1,
+      perTrack: Object.fromEntries(tracks.map(t => [t.id, t.costs.slice(0, i + 1).reduce((a, b) => a + b, 0)])),
+      total: tracks.reduce((s, t) => s + t.costs.slice(0, i + 1).reduce((a, b) => a + b, 0), 0),
+    }));
+  })(),
+};
+
 // 经济膨胀系数：几何增长成本 vs 线性增长收入的"相对膨胀倍数"
 // 定义：inflation(n) = 满级兵书总价 相对 到第 n 关累计产出 的比值（越大越"膨胀"）
 const bookTotal = snapshot.economy.sinks.books.reduce((s, b) => s + b.maxTotal, 0);
@@ -325,6 +349,11 @@ for (const t of CONFIG.troops) {
     role: t.role || '',
     rarity: t.rarity || '',
     powerByLevel: Array.from({ length: 10 }, (_, i) => troopPower(t.id, i + 1)),
+    // 数值曲线对比用：Lv1~10 的单兵血量 / 攻击 / 防御，直接读游戏 statsFor 公式
+    statsByLevel: Array.from({ length: 10 }, (_, i) => {
+      const s = statsFor(t.id, i + 1);
+      return { level: i + 1, hp: s.hp, atk: s.atk, def: s.def };
+    }),
   };
 }
 

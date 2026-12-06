@@ -380,21 +380,155 @@ function renderTroops() {
   }),true);
 }
 
+// ---------- ③ 玩家花费曲线 ----------
+function renderSpend() {
+  const sc = SNAP.economy.spendCurve;
+  if (!sc) return;
+  const kind = el('spend-kind').value;               // books | siege
+  const log = el('spend-log').checked;
+  const rows = sc[kind];
+  const tracks = SNAP.economy.sinks[kind];
+  const palette = [C.accent, C.green, C.purple, C.orange, C.cyan];
+
+  // 累计花费：每条成长线 + 总计
+  const series = tracks.map((t, i) => ({
+    name: t.name, type: 'line', smooth: .2, symbolSize: 6,
+    data: rows.map(r => r.perTrack[t.id] ?? 0),
+    lineStyle: { color: palette[i % palette.length], width: 2 },
+    itemStyle: { color: palette[i % palette.length] },
+  }));
+  series.push({
+    name: '全部合计', type: 'line', smooth: .2, symbolSize: 7,
+    data: rows.map(r => r.total),
+    lineStyle: { color: C.yellow, width: 3 },
+    itemStyle: { color: C.yellow },
+    areaStyle: { color: 'rgba(210,153,34,.10)' },
+  });
+  const cats = rows.map(r => 'Lv' + r.level);
+  initChart('chart-spend').setOption(Object.assign(theme(), {
+    title: { text: kind === 'books' ? '兵书升级 · 累计花费曲线' : '器械升级 · 累计花费曲线',
+      subtext: '升到该等级所需铜钱之和 · 逐级成本来自游戏真实配置',
+      left: 'center', textStyle: { color: C.text, fontSize: 14 }, subtextStyle: { color: C.muted, fontSize: 11 } },
+    tooltip: Object.assign({}, theme().tooltip, { trigger: 'axis', valueFormatter: v => fmt(v) + ' 铜钱' }),
+    legend: { data: series.map(s => s.name), top: 56, textStyle: { color: C.muted }, type: 'scroll' },
+    grid: { left: 78, right: 30, top: 96, bottom: 46 },
+    xAxis: axis({ type: 'category', name: '等级', data: cats }),
+    yAxis: axis({ type: log ? 'log' : 'value', name: '累计铜钱' }),
+    series,
+  }), true);
+
+  // 逐级花费（ growth 台阶）：看几何膨胀速度
+  const stepSeries = tracks.map((t, i) => ({
+    name: t.name, type: 'bar',
+    data: t.costs,
+    itemStyle: { color: palette[i % palette.length] },
+  }));
+  initChart('chart-spend-step').setOption(Object.assign(theme(), {
+    title: { text: '逐级花费 · 每级一次性成本（几何增长）', left: 'center', textStyle: { color: C.text, fontSize: 13 } },
+    tooltip: Object.assign({}, theme().tooltip, { trigger: 'axis', valueFormatter: v => fmt(v) + ' 铜钱' }),
+    legend: { data: tracks.map(t => t.name), top: 48, textStyle: { color: C.muted } },
+    grid: { left: 78, right: 30, top: 84, bottom: 40 },
+    xAxis: axis({ type: 'category', name: '升到第 N 级', data: cats }),
+    yAxis: axis({ type: log ? 'log' : 'value', name: '本级铜钱' }),
+    series: stepSeries,
+  }), true);
+}
+
+// ---------- ④ 四兵种数值曲线对比 ----------
+function renderTroopCurves() {
+  const troops = SNAP.power.troops;
+  const metric = el('tc-metric').value;             // power | hp | atk | def
+  const log = el('tc-log').checked;
+  const bases = [
+    { id: 'shield', name: '盾兵', color: C.green },
+    { id: 'archer', name: '弓兵', color: C.accent },
+    { id: 'spear', name: '枪兵', color: C.orange },
+    { id: 'cavalry', name: '骑兵', color: C.purple },
+  ].filter(b => troops[b.id]);
+  const cats = Array.from({ length: 10 }, (_, i) => 'Lv' + (i + 1));
+  const metricName = { power: '战力', hp: '单兵血量', atk: '单兵攻击', def: '单兵防御' }[metric];
+
+  const series = bases.map(b => ({
+    name: b.name, type: 'line', smooth: .25, symbolSize: 7,
+    data: metric === 'power'
+      ? troops[b.id].powerByLevel
+      : troops[b.id].statsByLevel.map(r => r[metric]),
+    lineStyle: { color: b.color, width: 2.5 }, itemStyle: { color: b.color },
+  }));
+  initChart('chart-troop-curves').setOption(Object.assign(theme(), {
+    title: { text: `四大基础兵种 · ${metricName}成长对比（Lv1→Lv10）`,
+      subtext: '数值直接读游戏 statsFor / troopPower 公式 · 同级横向对比',
+      left: 'center', textStyle: { color: C.text, fontSize: 14 }, subtextStyle: { color: C.muted, fontSize: 11 } },
+    tooltip: Object.assign({}, theme().tooltip, { trigger: 'axis' }),
+    legend: { data: series.map(s => s.name), top: 56, textStyle: { color: C.muted } },
+    grid: { left: 72, right: 30, top: 96, bottom: 46 },
+    xAxis: axis({ type: 'category', name: '等级', data: cats }),
+    yAxis: axis({ type: (log && metric === 'power') ? 'log' : 'value', name: metricName }),
+    series,
+  }), true);
+
+  // 雷达图：Lv1 与 Lv10 的四维定位对比（血量/攻击/防御/战力归一化）
+  const lvIdx = [0, 9];
+  const radarMax = {};
+  for (const m of ['hp', 'atk', 'def', 'power']) {
+    radarMax[m] = Math.max(...bases.flatMap(b => lvIdx.map(i =>
+      m === 'power' ? troops[b.id].powerByLevel[i] : troops[b.id].statsByLevel[i][m]))) || 1;
+  }
+  const norm = (b, i, m) => {
+    const v = m === 'power' ? troops[b.id].powerByLevel[i] : troops[b.id].statsByLevel[i][m];
+    return +(v / radarMax[m] * 100).toFixed(1);
+  };
+  const radarSeries = bases.flatMap(b => lvIdx.map((i, li) => ({
+    name: `${b.name} Lv${i + 1}`,
+    value: ['hp', 'atk', 'def', 'power'].map(m => norm(b, i, m)),
+    lineStyle: { color: b.color, width: li === 0 ? 1.5 : 2.5, type: li === 0 ? 'dashed' : 'solid' },
+    itemStyle: { color: b.color },
+    areaStyle: { color: b.color, opacity: li === 0 ? .03 : .08 },
+  })));
+  initChart('chart-troop-radar').setOption(Object.assign(theme(), {
+    title: { text: '四维定位雷达 · Lv1（虚线）vs Lv10（实线）', left: 'center', textStyle: { color: C.text, fontSize: 13 } },
+    tooltip: Object.assign({}, theme().tooltip, { trigger: 'item' }),
+    legend: { data: radarSeries.map(s => s.name), top: 46, textStyle: { color: C.muted }, type: 'scroll' },
+    radar: {
+      center: ['50%', '62%'], radius: '58%',
+      indicator: [
+        { name: '血量', max: 100 }, { name: '攻击', max: 100 },
+        { name: '防御', max: 100 }, { name: '战力', max: 100 },
+      ],
+      axisName: { color: C.muted }, splitLine: { lineStyle: { color: C.grid } },
+      splitArea: { areaStyle: { color: ['rgba(30,40,55,.3)', 'rgba(20,28,40,.3)'] } },
+      axisLine: { lineStyle: { color: C.grid } },
+    },
+    series: [{ type: 'radar', data: radarSeries }],
+  }), true);
+}
+
 // ---------- 加载 / 刷新 ----------
 async function loadData(flash=false) {
   try {
-    const res = await fetch('/api/snapshot?t=' + Date.now());
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    SNAP = await res.json();
+    // 优先本地实时 API；静态部署（GitHub Pages）回退到仓库内的快照文件
+    let snap = null;
+    try {
+      const res = await fetch('/api/snapshot?t=' + Date.now());
+      if (res.ok) snap = await res.json();
+    } catch (_) { /* 静态环境无 API，走下面的回退 */ }
+    if (!snap) {
+      const res2 = await fetch('../data/snapshot.json?t=' + Date.now());
+      if (!res2.ok) throw new Error('HTTP ' + res2.status);
+      snap = await res2.json();
+    }
+    SNAP = snap;
     renderAll();
-    el('footer-status').textContent = `数据源：游戏源码实时提取 · 生成于 ${new Date(SNAP.meta.generatedAt).toLocaleString('zh-CN')}`;
+    const mode = document.getElementById('live-badge').classList.contains('online') ? '实时' : '静态快照';
+    el('footer-status').textContent = `数据源：游戏源码提取（${mode}） · 生成于 ${new Date(SNAP.meta.generatedAt).toLocaleString('zh-CN')}`;
     if (flash) { document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash'); }
   } catch (e) {
     el('meta').textContent = '加载失败: ' + e.message + '（请先运行 npm run extract）';
   }
 }
 function renderAll() {
-  renderKpis(); renderDifficulty(); renderEconomy(); renderSupplyDemand(); renderPower(); renderTroops();
+  renderKpis(); renderDifficulty(); renderEconomy(); renderSupplyDemand();
+  renderSpend(); renderTroopCurves(); renderPower(); renderTroops();
 }
 function setupSSE() {
   try {
@@ -426,6 +560,10 @@ document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', (
 el('mode-select').addEventListener('change', renderDifficulty);
 el('diff-log').addEventListener('change', renderDifficulty);
 el('supply-profile').addEventListener('change', renderSupplyDemand);
+el('spend-kind').addEventListener('change', renderSpend);
+el('spend-log').addEventListener('change', renderSpend);
+el('tc-metric').addEventListener('change', renderTroopCurves);
+el('tc-log').addEventListener('change', renderTroopCurves);
 el('power-ratio').addEventListener('change', renderPower);
 el('btn-reload').addEventListener('click', () => loadData(true));
 window.addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));

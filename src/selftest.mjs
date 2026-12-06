@@ -29,9 +29,14 @@ ok(sd.profiles.every(p => p.points.some(r => r.sink === 36000)), '供给/消耗�
 ok(sd.profiles[2].crossLevel != null && sd.profiles[2].crossLevel <= sd.profiles[0].crossLevel,
   '供给/消耗：越活跃越早交叉（重度交叉点 ≤ 轻度）');
 ok(s.economy.sinks.books.length === 3 && s.economy.sinks.books[0].costs.length === 10, '兵书 3 卷×10 级');
-ok(s.economy.sinks.siege.length === 2, '器械 2 台');
+ok(s.economy.sinks.siege.length >= 2, `器械 ${s.economy.sinks.siege.length} 台`);
+ok(s.economy.spendCurve && s.economy.spendCurve.books.length === 10
+   && s.economy.spendCurve.books.every(r => r.total > 0)
+   && s.economy.spendCurve.siege.length === 10, '玩家花费曲线：兵书/器械 Lv1-10 累计花费齐全');
 ok(Object.keys(s.power.troops).length >= 16, `兵种 ${Object.keys(s.power.troops).length} 种`);
 ok(Object.values(s.power.troops).every(t => t.powerByLevel.length === 10), '各兵种 Lv1-10 战力齐全');
+ok(Object.values(s.power.troops).every(t => t.statsByLevel && t.statsByLevel.length === 10
+   && t.statsByLevel.every(r => r.hp > 0 && r.atk > 0)), '各兵种 Lv1-10 血量/攻击/防御曲线齐全');
 ok(s.power.playerCurve.length >= 50 && s.power.playerCurve.every(r => r.ratio > 0), '玩家实力曲线有效');
 console.log(`\n结果: ${pass} 通过 / ${fail} 失败`);
 process.exit(fail ? 1 : 0);

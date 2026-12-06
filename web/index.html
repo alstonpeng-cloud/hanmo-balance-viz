@@ -23,10 +23,12 @@
   <div class="kpis" id="kpis"></div>
 
   <nav class="tabs">
-    <button class="tab active" data-tab="difficulty">关卡难度曲线</button>
-    <button class="tab" data-tab="economy">经济膨胀系数</button>
+    <button class="tab active" data-tab="difficulty">① 关卡难度生长曲线</button>
+    <button class="tab" data-tab="economy">② 经济膨胀曲线</button>
+    <button class="tab" data-tab="spend">③ 玩家花费曲线</button>
+    <button class="tab" data-tab="troop-curves">④ 四兵种数值曲线对比</button>
     <button class="tab" data-tab="power">玩家实力曲线</button>
-    <button class="tab" data-tab="troops">兵种战力表</button>
+    <button class="tab" data-tab="troops">全兵种战力表</button>
   </nav>
 
   <!-- 难度 -->
@@ -66,6 +68,38 @@
       <div class="chart" id="chart-sinks" style="height:380px"></div>
     </div>
     <div class="chart" id="chart-inflation" style="height:380px"></div>
+  </section>
+
+  <!-- 玩家花费曲线 -->
+  <section class="panel" id="panel-spend">
+    <div class="controls">
+      <label>维度：</label>
+      <select id="spend-kind">
+        <option value="books">兵书 · 累计花费</option>
+        <option value="siege">器械 · 累计花费</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="spend-log"> 对数轴</label>
+      <span class="hint">累计花费 = 升到该等级所需铜钱之和，逐级成本来自游戏真实配置（几何增长）</span>
+    </div>
+    <div class="chart" id="chart-spend" style="height:480px"></div>
+    <div class="chart" id="chart-spend-step" style="height:340px"></div>
+  </section>
+
+  <!-- 四兵种数值曲线对比 -->
+  <section class="panel" id="panel-troop-curves">
+    <div class="controls">
+      <label>指标：</label>
+      <select id="tc-metric">
+        <option value="power">战力（troopPower 公式）</option>
+        <option value="hp">单兵血量</option>
+        <option value="atk">单兵攻击</option>
+        <option value="def">单兵防御</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="tc-log"> 战力对数轴</label>
+      <span class="hint">盾 / 弓 / 枪 / 骑 四大基础兵种，Lv1→Lv10 同级对比；数值直接读游戏 statsFor / troopPower 公式</span>
+    </div>
+    <div class="chart" id="chart-troop-curves" style="height:500px"></div>
+    <div class="chart" id="chart-troop-radar" style="height:420px"></div>
   </section>
 
   <!-- 实力 -->
