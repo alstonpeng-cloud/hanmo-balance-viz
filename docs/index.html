@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>汉末行伍征战记 · 数值平衡可视化台</title>
+<link rel="stylesheet" href="style.css">
+<script src="vendor/echarts.min.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="title-block">
+      <div class="title">汉末行伍征战记 <span>· 数值平衡可视化台</span></div>
+      <div class="subtitle" id="meta">加载中...</div>
+    </div>
+    <div class="topbar-right">
+      <div class="live" id="live-badge"><span class="dot"></span><span id="live-text">连接中</span></div>
+      <button class="btn" id="btn-reload" title="重新读取数据">↻ 刷新数据</button>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="difficulty">① 关卡难度生长曲线</button>
+    <button class="tab" data-tab="economy">② 经济膨胀曲线</button>
+    <button class="tab" data-tab="spend">③ 玩家花费曲线</button>
+    <button class="tab" data-tab="troop-curves">④ 四兵种数值曲线对比</button>
+    <button class="tab" data-tab="power">玩家实力曲线</button>
+    <button class="tab" data-tab="troops">全兵种战力表</button>
+  </nav>
+
+  <!-- 难度 -->
+  <section class="panel active" id="panel-difficulty">
+    <div class="controls">
+      <label>模式：</label>
+      <select id="mode-select">
+        <option value="mainline">主线征战（2600 关）</option>
+        <option value="trials">演武（200 关）</option>
+        <option value="gauntlet">过5关斩6将（60 关）</option>
+        <option value="heroBattles">英雄战（150 关）</option>
+        <option value="dailyChallenge">每日挑战（30 关 · 1.2.5 新）</option>
+        <option value="weekly">周常挑战（5 档×10 · 1.2.5 新）</option>
+        <option value="compare">六模式对比</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="diff-log"> 战力对数轴</label>
+      <span class="hint">提示：可框选缩放、悬停查看数值</span>
+    </div>
+    <div class="chart" id="chart-difficulty" style="height:520px"></div>
+    <div class="chart" id="chart-diff-detail" style="height:300px"></div>
+  </section>
+
+  <!-- 经济 -->
+  <section class="panel" id="panel-economy">
+    <div class="controls">
+      <label>活跃度：</label>
+      <select id="supply-profile">
+        <option value="light">轻度 · 挂机8h/天</option>
+        <option value="mid" selected>中度 · 挂机16h/天</option>
+        <option value="heavy">重度 · 挂机24h/天（满额）</option>
+      </select>
+      <span class="hint" id="supply-cross-hint">供给 vs 消耗交叉点见图表标注</span>
+    </div>
+    <div class="chart" id="chart-supply-demand" style="height:420px"></div>
+    <div class="chart-row">
+      <div class="chart" id="chart-income" style="height:380px"></div>
+      <div class="chart" id="chart-sinks" style="height:380px"></div>
+    </div>
+    <div class="chart" id="chart-inflation" style="height:380px"></div>
+  </section>
+
+  <!-- 玩家花费曲线 -->
+  <section class="panel" id="panel-spend">
+    <div class="controls">
+      <label>维度：</label>
+      <select id="spend-kind">
+        <option value="books">兵书 · 累计花费</option>
+        <option value="siege">器械 · 累计花费</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="spend-log"> 对数轴</label>
+      <span class="hint">累计花费 = 升到该等级所需铜钱之和，逐级成本来自游戏真实配置（几何增长）</span>
+    </div>
+    <div class="chart" id="chart-spend" style="height:480px"></div>
+    <div class="chart" id="chart-spend-step" style="height:340px"></div>
+  </section>
+
+  <!-- 四兵种数值曲线对比 -->
+  <section class="panel" id="panel-troop-curves">
+    <div class="controls">
+      <label>指标：</label>
+      <select id="tc-metric">
+        <option value="power">战力（troopPower 公式）</option>
+        <option value="hp">单兵血量</option>
+        <option value="atk">单兵攻击</option>
+        <option value="def">单兵防御</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="tc-log"> 战力对数轴</label>
+      <span class="hint">盾 / 弓 / 枪 / 骑 四大基础兵种，Lv1→Lv10 同级对比；数值直接读游戏 statsFor / troopPower 公式</span>
+    </div>
+    <div class="chart" id="chart-troop-curves" style="height:500px"></div>
+    <div class="chart" id="chart-troop-radar" style="height:420px"></div>
+  </section>
+
+  <!-- 实力 -->
+  <section class="panel" id="panel-power">
+    <div class="controls">
+      <label class="chk"><input type="checkbox" id="power-ratio" checked> 显示战力比</label>
+      <span class="hint">玩家曲线基于游戏真实 troopPower 公式 + 成长节点模型（见 README 口径说明）</span>
+    </div>
+    <div class="chart" id="chart-power" style="height:440px"></div>
+    <div class="chart" id="chart-ratio" style="height:300px"></div>
+  </section>
+
+  <!-- 兵种 -->
+  <section class="panel" id="panel-troops">
+    <div class="chart" id="chart-troops" style="height:560px"></div>
+  </section>
+
+  <footer>
+    <span id="footer-status">数据源：游戏源码实时提取</span>
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

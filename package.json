@@ -8,6 +8,7 @@
   "scripts": {
     "extract": "node src/extract.mjs",
     "serve": "node src/serve.mjs",
+    "pages": "node src/sync-docs.mjs",
     "watch": "node src/watch.mjs",
     "start": "node src/watch.mjs",
     "test": "node src/selftest.mjs"

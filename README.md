@@ -68,13 +68,14 @@ node src/watch.mjs --game /path/to/game_demo      # watch 也支持 --game
 
 ```bash
 npm run extract   # 只重新提取数据（不启动服务），更新 data/snapshot.json
+npm run pages     # 把 web/ + 快照同步到 docs/（发布 GitHub Pages 前执行）
 npm run serve     # 只启动静态服务，不开监听
-npm test          # 校验快照数据完整性（22 项，含六模式与供给消耗）
+npm test          # 校验快照数据完整性（24 项，含花费曲线与四兵种数值）
 ```
 
 ### 在线 / 离线 / 静态查看
 
-- **在线**：https://alstonpeng-cloud.github.io/hanmo-balance-viz/ —— GitHub Pages 静态托管，页面先试本地 API、失败自动回退读仓库内 `data/snapshot.json`，零联网依赖即可看最新快照。
+- **在线**：https://alstonpeng-cloud.github.io/hanmo-balance-viz/ —— GitHub Pages 从 `/docs` 发布；`docs/` 是 `web/` + `data/snapshot.json` 的发布副本，由 `npm run pages` 一键同步，避免文档漂移。页面先试本地 API、失败自动回退读快照，零联网依赖即可看最新数据。
 - **本地静态**：`data/snapshot.json` 已随项目提交，用浏览器打开 `web/index.html` 查看最近一次提取的数据（无实时刷新）。
 - **带实时刷新**：`npm start` 后访问 `http://localhost:8777`。
 - 任意标签页可直接分享：`?tab=difficulty|economy|spend|troop-curves|power|troops`，如 `http://localhost:8777/?tab=spend`。
@@ -87,13 +88,15 @@ hanmo-balance-viz/
 │   ├── extract.mjs   # 数据提取：import 游戏真实模块 → 生成 data/snapshot.json
 │   ├── serve.mjs     # 静态服务 + SSE 推送 (/api/events)
 │   ├── watch.mjs     # 监听游戏 src/*.js 变动 → 重新提取 → 广播刷新
-│   └── selftest.mjs  # 数据完整性校验
-├── web/
+│   ├── selftest.mjs  # 数据完整性校验
+│   └── sync-docs.mjs # web/ + 快照 → docs/ 发布副本
+├── web/              # 开发主目录
 │   ├── index.html    # 仪表盘结构
 │   ├── app.js        # ECharts 渲染 + SSE 接收
 │   ├── style.css     # 深色主题
 │   └── vendor/echarts.min.js  # 本地打包，无需联网
-└── data/snapshot.json          # 数据快照（随项目提交）
+├── data/snapshot.json          # 数据快照（随项目提交）
+└── docs/                       # GitHub Pages 发布副本（npm run pages 同步）
 ```
 
 **提取层读的游戏模块**（全部为纯逻辑，可在 Node 下直接运行）：

@@ -513,9 +513,14 @@ async function loadData(flash=false) {
       if (res.ok) snap = await res.json();
     } catch (_) { /* 静态环境无 API，走下面的回退 */ }
     if (!snap) {
-      const res2 = await fetch('../data/snapshot.json?t=' + Date.now());
-      if (!res2.ok) throw new Error('HTTP ' + res2.status);
-      snap = await res2.json();
+      // 静态回退：web/ 布局读 ../data，docs/（Pages）布局读 ./data
+      for (const url of ['../data/snapshot.json', 'data/snapshot.json']) {
+        try {
+          const r = await fetch(url + '?t=' + Date.now());
+          if (r.ok) { snap = await r.json(); break; }
+        } catch (_) { /* 试下一个路径 */ }
+      }
+      if (!snap) throw new Error('找不到 snapshot.json');
     }
     SNAP = snap;
     renderAll();
